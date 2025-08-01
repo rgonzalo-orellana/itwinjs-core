@@ -14,24 +14,215 @@ import { QueryOptionsBuilder } from "@itwin/core-common";
 describe("ECDb", () => {
   const outDir = KnownTestLocations.outputDir;
 
-  it.only("Import Simulation Result schemas", () => {
-    const fileName = "simulationRes.ecdb";
-    const ecdbPath: string = path.join(outDir, fileName);
+it.only("Import Analysis Result schemas", async () => {
+    const fileName = "analysisRes.ecdb";
+
     using ecdb = ECDbTestHelper.createECDb(outDir, fileName);
     assert.isTrue(ecdb.isOpen);
 
-    ecdb.importSchema('D:\\git\\bis-schemas3\\bis-schemas\\SimulationResults\\0-Core\\SimResultsCore.ecschema.xml');
-    ecdb.importSchema('D:\\git\\bis-schemas3\\bis-schemas\\SimulationResults\\1-HydraulicAnalysis\\StormSewerResults.ecschema.xml');
-    ecdb.importSchema('D:\\git\\bis-schemas3\\bis-schemas\\SimulationResults\\1-HydraulicAnalysis\\GvfConvexResults.ecschema.xml');
-    ecdb.importSchema('D:\\git\\bis-schemas3\\bis-schemas\\SimulationResults\\1-HydraulicAnalysis\\GvfRationalResults.ecschema.xml');
+    ecdb.importSchema('C:\\Dev\\bis-schemas\\SimulationResults\\0-Core\\SimResultsCore.ecschema.xml');
+    ecdb.importSchema('C:\\Dev\\bis-schemas\\Domains\\1-Common\\AecUnits\\Released\\AecUnits.01.00.03.ecschema.xml');
+    //ecdb.importSchema('C:\\Dev\\bis-schemas\\SimulationResults\\2-StructuralAnalysis\\AnalysisResultsDefinitions.ecschema.xml');
+    ecdb.importSchema('C:\\Dev\\bis-schemas\\SimulationResults\\2-StructuralAnalysis\\AnalysisResults.ecschema.xml');
 
-    const timeStepStmt = ecdb.prepareStatement("INSERT INTO simrescore.TimeStep (TimeFromStart) VALUES (?)");
-    const manholeVolumeStmt = ecdb.prepareStatement("INSERT INTO stmswrres.BasicVolumeResultRecord (ElementId, TimeStep, Volume) VALUES (?, ?, ?)");
-    const manholeOverflowStmt = ecdb.prepareStatement("INSERT INTO stmswrres.BasicOverflowingTimeVariantResultRecord (ElementId, TimeStep, IsOverflowing) VALUES (?, ?, ?)");
-    const manholeGvfConvexStmt = ecdb.prepareStatement("INSERT INTO gvfconvex.GravityNodeTimeVariantResultRecord (ElementId, TimeStep, TotalVolumeIn) VALUES (?, ?, ?)");
+    const timeStepStmt = ecdb.prepareWriteStatement("INSERT INTO simrescore.TimeStep (TimeFromStart) VALUES (?)");
+    const nodeDispStmt = ecdb.prepareWriteStatement("INSERT INTO analysisr.NodeDisplacement (ElementId, TimeStep, LoadCaseId, Displacement) VALUES (?, ?, ?, ?)");
+    const beamDispStmt = ecdb.prepareWriteStatement("INSERT INTO analysisr.BeamDisplacement (ElementId, TimeStep, LoadCaseId, Location, Displacement) VALUES (?, ?, ?, ?, ?)");
+    const beamForceStmt = ecdb.prepareWriteStatement("INSERT INTO analysisr.BeamForce (ElementId, TimeStep, LoadCaseId, Location, Force) VALUES (?, ?, ?, ?, ?)");
+    const shellForceStmt = ecdb.prepareWriteStatement("INSERT INTO analysisr.ShellInternalForces (ElementId, TimeStep, LoadCaseId, Force1, Force2, Force3, Force4) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const shellStressTopStmt = ecdb.prepareWriteStatement("INSERT INTO analysisr.ShellStressAtTop (ElementId, TimeStep, LoadCaseId, Stress1, Stress2, Stress3, Stress4) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const shellStressBottomStmt = ecdb.prepareWriteStatement("INSERT INTO analysisr.ShellStressAtBottom (ElementId, TimeStep, LoadCaseId, Stress1, Stress2, Stress3, Stress4) VALUES (?, ?, ?, ?, ?, ?, ?)");
 
-    const conduitFlowStmt = ecdb.prepareStatement("INSERT INTO stmswrres.BasicFlowResultRecord (ElementId, TimeStep, Flow) VALUES (?, ?, ?)");
-    const conduitSystemFlowStmt = ecdb.prepareStatement("INSERT INTO gvfconvex.ConduitSystemFlowResultRecord (ElementId, SystemInfiltration, SystemTotalInfiltration, SystemInflow, SystemKnownFlow, SystemAdditionalInfiltration, SystemPopulation, SystemAdjustedPopulation, SystemServiceArea) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    const timeStepCount = 1;
+
+    const loadCasesCount = 2;
+    const loadCaseIds = [ 1, 2 ];
+
+    const nodesCount = 4;
+    const nodesIds = [ 1, 2, 3, 4 ];
+
+    const beamCount = 3;
+    const beamIds = [ 1, 2, 3 ];
+    const beamStationsCount = 5;
+
+    const shellCount = 1;
+    const shellIds = [ 1 ];
+
+    for (let i = 0; i < timeStepCount; i++) {
+      timeStepStmt.clearBindings();
+      timeStepStmt.reset();
+      timeStepStmt.bindDouble(1, i);
+      const timeStepRes = timeStepStmt.stepForInsert();
+
+      for (let j = 0; j < loadCasesCount; j++) {
+        const loadCaseId = loadCaseIds[j];
+
+        // Insert node displacements
+        for (let k = 0; k < nodesCount; k++) {
+          const elementId = nodesIds[k];
+
+          nodeDispStmt.clearBindings();
+          nodeDispStmt.reset();
+          nodeDispStmt.bindInteger(1, elementId);
+          nodeDispStmt.bindNavigation(2, { id: timeStepRes.id!, relClassName: "simrescore:TimeStep" });
+          nodeDispStmt.bindInteger(3, loadCaseId);
+          nodeDispStmt.bindStruct(4, {
+            tx: Math.random() * 10.0,
+            ty: Math.random() * 10.0,
+            tz: Math.random() * 10.0,
+            rx: Math.random() * 10.0,
+            ry: Math.random() * 10.0,
+            rz: Math.random() * 10.0
+          });
+          nodeDispStmt.stepForInsert();
+        }
+
+        for (let k = 0; k < beamCount; k++) {
+          const elementId = beamIds[k];
+
+          for (let kk = 0; kk < beamStationsCount; kk++) {
+            const location = kk / (beamStationsCount - 1);
+
+            // Insert beam displacements
+            beamDispStmt.clearBindings();
+            beamDispStmt.reset();
+            beamDispStmt.bindInteger(1, elementId);
+            beamDispStmt.bindNavigation(2, { id: timeStepRes.id!, relClassName: "simrescore:TimeStep" });
+            beamDispStmt.bindInteger(3, loadCaseId);
+            beamDispStmt.bindDouble(4, location);
+            beamDispStmt.bindStruct(5, {
+              tx: Math.random() * 10.0,
+              ty: Math.random() * 10.0,
+              tz: Math.random() * 10.0,
+              rx: Math.random() * 10.0,
+              ry: Math.random() * 10.0,
+              rz: Math.random() * 10.0
+            });
+            beamDispStmt.stepForInsert();
+
+            // Insert beam forces
+            beamForceStmt.clearBindings();
+            beamForceStmt.reset();
+            beamForceStmt.bindInteger(1, elementId);
+            beamForceStmt.bindNavigation(2, { id: timeStepRes.id!, relClassName: "simrescore:TimeStep" });
+            beamForceStmt.bindInteger(3, loadCaseId);
+            beamForceStmt.bindDouble(4, location);
+            beamForceStmt.bindStruct(5, {
+              fx: Math.random() * 10.0,
+              fy: Math.random() * 10.0,
+              fz: Math.random() * 10.0,
+              mx: Math.random() * 10.0,
+              my: Math.random() * 10.0,
+              mz: Math.random() * 10.0
+            });
+            beamForceStmt.stepForInsert();
+          }
+        }
+
+        for (let k = 0; k < shellCount; k++) {
+          const elementId = shellIds[k];
+
+          // Insert shell internal forces
+          shellForceStmt.clearBindings();
+          shellForceStmt.reset();
+          shellForceStmt.bindInteger(1, elementId);
+          shellForceStmt.bindNavigation(2, { id: timeStepRes.id!, relClassName: "simrescore:TimeStep" });
+          shellForceStmt.bindInteger(3, loadCaseId);
+
+          for (let pri = 4; pri <= 7; pri++) {
+            shellForceStmt.bindStruct(pri, {
+              fxx: Math.random() * 10.0,
+              fyy: Math.random() * 10.0,
+              fxy: Math.random() * 10.0,
+              mxx: Math.random() * 10.0,
+              myy: Math.random() * 10.0,
+              mxy: Math.random() * 10.0,
+              vxz: Math.random() * 10.0,
+              vyz: Math.random() * 10.0
+            });
+          }
+          shellForceStmt.stepForInsert();
+
+          // Insert shell stresses at top
+          shellStressTopStmt.clearBindings();
+          shellStressTopStmt.reset();
+          shellStressTopStmt.bindInteger(1, elementId);
+          shellStressTopStmt.bindNavigation(2, { id: timeStepRes.id!, relClassName: "simrescore:TimeStep" });
+          shellStressTopStmt.bindInteger(3, loadCaseId);
+
+          for (let pri = 4; pri <= 7; pri++) {
+            shellStressTopStmt.bindStruct(pri, {
+              sxx: Math.random() * 10.0,
+              syy: Math.random() * 10.0,
+              szz: Math.random() * 10.0,
+              sxy: Math.random() * 10.0,
+              sxz: Math.random() * 10.0,
+              syz: Math.random() * 10.0,
+            });
+          }
+          shellStressTopStmt.stepForInsert();
+
+          // Insert shell stresses at bottom
+          shellStressBottomStmt.clearBindings();
+          shellStressBottomStmt.reset();
+          shellStressBottomStmt.bindInteger(1, elementId);
+          shellStressBottomStmt.bindNavigation(2, { id: timeStepRes.id!, relClassName: "simrescore:TimeStep" });
+          shellStressBottomStmt.bindInteger(3, loadCaseId);
+
+          for (let pri = 4; pri <= 7; pri++) {
+            shellStressBottomStmt.bindStruct(pri, {
+              sxx: Math.random() * 10.0,
+              syy: Math.random() * 10.0,
+              szz: Math.random() * 10.0,
+              sxy: Math.random() * 10.0,
+              sxz: Math.random() * 10.0,
+              syz: Math.random() * 10.0,
+            });
+          }
+          shellStressBottomStmt.stepForInsert();
+        }
+      }
+    }
+
+    ecdb.saveChanges();
+    ecdb.withSqliteStatement("VACUUM", () => { });
+
+    const reader1 = ecdb.createQueryReader("SELECT * FROM analysisr.NodeDisplacement WHERE ElementId = 4 AND LoadCaseId = 2");
+    assert.equal(await reader1.step(), true);
+    assert.equal(reader1.current.ElementId, 4);
+    assert.equal(reader1.current.LoadCaseId, 2);
+
+    const reader2 = ecdb.createQueryReader("SELECT * FROM analysisr.NodeDisplacement ORDER BY Displacement.tx DESC");
+    assert.equal(await reader2.step(), true);
+    assert.isTrue(reader2.current.Displacement.tx > 0);
+
+    //timeStepStmt as ECSqlStatement;
+    //nodeDispStmt.dispose();
+    //beamDispStmt.dispose();
+    //beamForceStmt.dispose();
+    //shellForceStmt.dispose();
+    //shellStressTopStmt.dispose();
+    //shellStressBottomStmt.dispose();
+  });
+
+  it("Import Simulation Result schemas", () => {
+    const fileName = "simulationRes.ecdb";
+    //const ecdbPath: string = path.join(outDir, fileName);
+    using ecdb = ECDbTestHelper.createECDb(outDir, fileName);
+    assert.isTrue(ecdb.isOpen);
+
+    ecdb.importSchema('C:\\Dev\\bis-schemas\\SimulationResults\\0-Core\\SimResultsCore.ecschema.xml');
+    ecdb.importSchema('C:\\Dev\\bis-schemas\\SimulationResults\\1-HydraulicAnalysis\\StormSewerResults.ecschema.xml');
+    ecdb.importSchema('C:\\Dev\\bis-schemas\\SimulationResults\\1-HydraulicAnalysis\\GvfConvexResults.ecschema.xml');
+    ecdb.importSchema('C:\\Dev\\bis-schemas\\SimulationResults\\1-HydraulicAnalysis\\GvfRationalResults.ecschema.xml');
+
+    const timeStepStmt = ecdb.prepareWriteStatement("INSERT INTO simrescore.TimeStep (TimeFromStart) VALUES (?)");
+    const manholeVolumeStmt = ecdb.prepareWriteStatement("INSERT INTO stmswrres.BasicVolumeResultRecord (ElementId, TimeStep, Volume) VALUES (?, ?, ?)");
+    const manholeOverflowStmt = ecdb.prepareWriteStatement("INSERT INTO stmswrres.BasicOverflowingTimeVariantResultRecord (ElementId, TimeStep, IsOverflowing) VALUES (?, ?, ?)");
+    const manholeGvfConvexStmt = ecdb.prepareWriteStatement("INSERT INTO gvfconvex.GravityNodeTimeVariantResultRecord (ElementId, TimeStep, TotalVolumeIn) VALUES (?, ?, ?)");
+
+    const conduitFlowStmt = ecdb.prepareWriteStatement("INSERT INTO stmswrres.BasicFlowResultRecord (ElementId, TimeStep, Flow) VALUES (?, ?, ?)");
+    const conduitSystemFlowStmt = ecdb.prepareWriteStatement("INSERT INTO gvfconvex.ConduitSystemFlowResultRecord (ElementId, SystemInfiltration, SystemTotalInfiltration, SystemInflow, SystemKnownFlow, SystemAdditionalInfiltration, SystemPopulation, SystemAdjustedPopulation, SystemServiceArea) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
     const timeStepCount = 24;
     const manholeCount = 4;
@@ -112,12 +303,12 @@ describe("ECDb", () => {
     ecdb.saveChanges();
     ecdb.withSqliteStatement("VACUUM", () => { });
 
-    timeStepStmt.dispose();
-    manholeVolumeStmt.dispose();
-    manholeOverflowStmt.dispose();
-    manholeGvfConvexStmt.dispose();
-    conduitFlowStmt.dispose();
-    conduitSystemFlowStmt.dispose();
+//    timeStepStmt.dispose();
+//    manholeVolumeStmt.dispose();
+//    manholeOverflowStmt.dispose();
+//    manholeGvfConvexStmt.dispose();
+//    conduitFlowStmt.dispose();
+//    conduitSystemFlowStmt.dispose();
   });
 
   it("should be able to create a new ECDb", () => {
